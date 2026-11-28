@@ -415,6 +415,9 @@ export const AREAS: Area[] = [
       },
       { id: "twist", title: "Twist on the leg", prompt: "With your weight on your {side} leg and the knee slightly bent, turn your body round.", keyframes: [{ ...R, waist: [0, 35, 0], hipR: [-20, 25, -3], kneeR: [25, 0, 0], hipL: [-10, 0, 3], kneeL: [15, 0, 0] }], view: "front", tags: ["twistKnee"] },
       { id: "deepBend", title: "Heel to bottom", prompt: "Hold onto something and bend your {side} knee, bringing your heel up towards your bottom.", keyframes: [{ ...R, hipR: [10, 0, -3], kneeR: [140, 0, 0] }], view: "side", tags: ["kneeFlex"], cantTags: ["kneeRestricted"] },
+      { id: "givesWay", title: "Giving way", prompt: "Does the knee ever buckle, give way or feel unstable — especially turning or on stairs?", view: "angle", question: true, tags: ["instability"] },
+      { id: "swelled", title: "Swelling", prompt: "Did the knee swell up within a few hours of it starting?", view: "angle", question: true, tags: ["effusion"] },
+      { id: "pop", title: "A pop", prompt: "When it started, did you feel or hear a pop or snap in the knee?", view: "angle", question: true, tags: ["pop"] },
     ],
   },
   {
@@ -499,10 +502,20 @@ export const ANSWERS: { id: Answer; label: string; tone: string }[] = [
   { id: "cant", label: "Can't do it", tone: "cant" },
 ];
 
+export type Onset = "injury" | "sudden" | "gradual" | "woke";
+
+export const ONSETS: { id: Onset; label: string }[] = [
+  { id: "injury", label: "An injury — a twist, fall, knock or awkward movement" },
+  { id: "sudden", label: "Suddenly, without an injury" },
+  { id: "gradual", label: "Gradually, over days or weeks" },
+  { id: "woke", label: "I woke up with it" },
+];
+
 export type CheckResult = {
   area: AreaId;
   side: "L" | "R" | null;
   spot: string;
+  onset?: Onset | null;
   answers: Record<string, Answer>;
   follow: Record<string, string>;
   mechanical: boolean | null;

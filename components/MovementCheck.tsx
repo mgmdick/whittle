@@ -8,6 +8,8 @@ import {
   AREA_BY_ID,
   areaForPart,
   fillSide,
+  ONSETS,
+  type Onset,
   summarizeCheck,
   type Answer,
   type AreaId,
@@ -29,7 +31,7 @@ export type CheckApi = {
   snapshot: () => string;
 };
 
-type Phase = "area" | "side" | "spot" | "test" | "follow" | "mechanical" | "feel" | "summary";
+type Phase = "area" | "side" | "spot" | "onset" | "test" | "follow" | "mechanical" | "feel" | "summary";
 
 type Props = {
   /** Visible and driving the mannequin. */
@@ -71,6 +73,7 @@ export default function MovementCheck({ active = true, api, ready, onSave, onAss
   const [mechanical, setMechanical] = useState<boolean | null>(null);
   const [types, setTypes] = useState<string[]>([]);
   const [saved, setSaved] = useState(false);
+  const [onset, setOnset] = useState<Onset | null>(null);
   const [showAreas, setShowAreas] = useState(false);
 
   const waved = useRef(false);
@@ -87,8 +90,9 @@ export default function MovementCheck({ active = true, api, ready, onSave, onAss
     setTypes([]);
     setIdx(0);
     setSaved(false);
+    setOnset(preset.onset ?? null);
     startedAt.current = Date.now();
-    setPhase("test");
+    setPhase(preset.onset ? "test" : "onset");
     onPresetUsed?.();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [preset]);
@@ -105,7 +109,7 @@ export default function MovementCheck({ active = true, api, ready, onSave, onAss
   );
   const test = A ? A.tests[idx] : null;
   const result: CheckResult | null =
-    area && spot ? { area, side, spot, answers, follow, mechanical, types } : null;
+    area && spot ? { area, side, spot, onset, answers, follow, mechanical, types } : null;
   const summary = useMemo(() => (result ? summarizeCheck(result) : null), [result]);
 
   const chooseArea = (id: AreaId, s: "L" | "R" | null) => {
@@ -143,7 +147,7 @@ export default function MovementCheck({ active = true, api, ready, onSave, onAss
     m.setTapHandler(null);
     if (!A) return;
     m.setFraming(phase === "summary" ? FULL_BODY : AREA_FRAME[A.id]);
-    if (phase === "side" || phase === "spot") {
+    if (phase === "side" || phase === "spot" || phase === "onset") {
       m.stopMove();
       m.setFocus(partsFor(A.id, side));
       m.setView(A.id === "lowBack" || A.id === "upperBack" ? "back" : "angle");
@@ -191,7 +195,8 @@ export default function MovementCheck({ active = true, api, ready, onSave, onAss
   const back = () => {
     if (phase === "side" || (phase === "spot" && !A?.sided)) return setPhase("area");
     if (phase === "spot") return setPhase(side && A?.sided ? "area" : "side");
-    if (phase === "test") return idx > 0 ? setIdx(idx - 1) : setPhase("spot");
+    if (phase === "onset") return setPhase("spot");
+    if (phase === "test") return idx > 0 ? setIdx(idx - 1) : setPhase("onset");
     if (phase === "follow") return setPhase("test");
     if (phase === "mechanical") {
       setIdx((A?.tests.length ?? 1) - 1);
@@ -310,10 +315,31 @@ export default function MovementCheck({ active = true, api, ready, onSave, onAss
                     setIdx(0);
                     startedAt.current = Date.now();
                     setSaved(false);
-                    setPhase("test");
+                    setPhase("onset");
                   }}
                 >
                   {sp.label}
+                </button>
+              ))}
+            </div>
+          </>
+        )}
+
+        {phase === "onset" && A && (
+          <>
+            <h2 className="qa-q">How did it start?</h2>
+            <div className="qa-list">
+              {ONSETS.map((o) => (
+                <button
+                  key={o.id}
+                  className={"ans row" + (onset === o.id ? " on" : "")}
+                  onClick={() => {
+                    setOnset(o.id);
+                    setIdx(0);
+                    setPhase("test");
+                  }}
+                >
+                  {o.label}
                 </button>
               ))}
             </div>
@@ -447,6 +473,13 @@ export default function MovementCheck({ active = true, api, ready, onSave, onAss
                   </li>
                 );
               })}
+              {onset && (
+                <li>
+                  <span className="res-dot" />
+                  <span className="grow">Started</span>
+                  <span className="muted small-text">{ONSETS.find((o) => o.id === onset)?.label.split(" — ")[0]}</span>
+                </li>
+              )}
               <li>
                 <span className={`res-dot a-${mechanical === false ? "severe" : "none"}`} />
                 <span className="grow">Movement changes the pain</span>

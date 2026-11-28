@@ -897,6 +897,7 @@ export const CONDITIONS: Condition[] = [
       if (feels(k, ["Aching"])) s.add(1, "Aching quality");
       if (younger(c)) s.add(1, "Common in your age group");
       if (c.q.onset === "gradual") s.add(1);
+      if (precise_side(k)) s.points -= 3;
       const precise = k.filter((x) => x.below !== undefined);
       if (precise.length && precise.every((x) => x.below)) s.points -= 2.5;
       return s;
@@ -916,7 +917,9 @@ export const CONDITIONS: Condition[] = [
       if (!located(s, k, 2.5)) return s;
       if (feels(k, SHARP)) s.add(1.5, "Sharp pain");
       if (c.q.onset === "injury") s.add(2.5, "Started with a twist/injury");
-      if (tagged(k, ["twist", "kneeLoad"])) s.add(1.5, "Hurts squatting/twisting");
+      if (tagged(k, ["twist", "squat"])) s.add(1.5, "Hurts squatting/twisting");
+      const answered = c.f.some((x) => x.tags.includes("instability") || x.tags.includes("effusion")) || c.f.some((x) => x.source === "movement");
+      if (answered && !tagged(c.f, ["kneeLocked", "effusion"]) && !flag(c, "locking") && !flag(c, "swollenJoint")) s.points -= 1;
       return s;
     },
   },
@@ -938,6 +941,8 @@ export const CONDITIONS: Condition[] = [
       else if (c.q.age === "40-59") s.add(1.5);
       if (c.q.duration === "months") s.add(1.5, "Long-standing");
       if (younger(c)) s.points -= 2;
+      if (c.q.onset === "injury") s.points -= 2.5;
+      if (!older(c) && c.q.duration !== "months") s.points -= 1;
       return s;
     },
   },
@@ -1085,6 +1090,7 @@ export const CONDITIONS: Condition[] = [
       if (feels(g, ["Burning", "Throbbing", "Tender to touch"])) s.add(1.5, "Burning/throbbing, very tender");
       if (c.q.onset === "sudden" || c.q.onset === "woke") s.add(2, "Sudden onset");
       if (c.q.onset === "injury") s.points -= 3;
+      if (c.f.some((x) => x.tags.includes("mechanical"))) s.points -= 1.5;
       return s;
     },
   },
@@ -1150,6 +1156,11 @@ export const CONDITIONS: Condition[] = [
 // ---------------------------------------------------------------- more conditions
 
 const med = (fs: Finding[]) => fs.some((x) => x.medial);
+/** Every precisely located finding is on the inner or outer side (not the front). */
+const precise_side = (fs: Finding[]) => {
+  const p = fs.filter((x) => x.medial !== undefined);
+  return p.length > 0 && p.every((x) => x.medial || x.lateral);
+};
 const lat = (fs: Finding[]) => fs.some((x) => x.lateral);
 const low = (fs: Finding[]) => fs.some((x) => x.below);
 const hasMuscle = (fs: Finding[], ids: string[]) => fs.some((x) => x.muscles.some((m) => ids.includes(m)));
@@ -1198,7 +1209,10 @@ const CHECK_BOOSTS: Record<string, [string, number, string?][]> = {
   "hip-bursitis": [["singleLeg", 2.5, "Hurts standing on that leg"]],
   patellofemoral: [["squat", 1, "Hurts squatting"], ["stairs", 1.5, "Hurts on stairs"]],
   "patellar-tendinopathy": [["stairs", 1, "Hurts on stairs"], ["squat", 1, "Hurts squatting"]],
-  meniscus: [["twistKnee", 3, "Hurts twisting on the leg"], ["kneeLocked", 3.5, "The knee won't fully straighten"], ["kneeFlex", 1, "Hurts bending the knee fully"]],
+  acl: [["pop", 3, "Felt a pop when it started"], ["instability", 3, "The knee gives way or feels unstable"], ["effusion", 2.5, "Swelled up within hours"], ["twistKnee", 1.5, "Hurts twisting on the leg"]],
+  mcl: [["instability", 1, "Feels unstable"], ["effusion", 0.5]],
+  "pes-anserine-bursitis": [["stairs", 1.5, "Hurts on stairs"]],
+  meniscus: [["effusion", 1, "Swelling"], ["twistKnee", 3, "Hurts twisting on the leg"], ["kneeLocked", 3.5, "The knee won't fully straighten"], ["kneeFlex", 1, "Hurts bending the knee fully"]],
   "knee-oa": [["kneeRestricted", 1, "Knee movement is restricted"]],
   "tennis-elbow": [["wristExt", 2.5, "Hurts bending the wrist back / lifting palm-down"], ["grip", 1]],
   "golfers-elbow": [["wristFlex", 2.5, "Hurts bending the wrist down"]],
@@ -1906,28 +1920,32 @@ const MORE: Condition[] = [
     score: (c) => {
       const s = new Score();
       const k = at(c, ["kneecap", "kneeBack"]);
-      if (!k.length || c.q.onset !== "injury") return s;
+      const ligamenty = tagged(k, ["pop", "instability", "effusion"]) || flag(c, "pop");
+      if (!k.length || (c.q.onset !== "injury" && !ligamenty)) return s;
       located(s, k, 1.5);
-      if (flag(c, "pop")) s.add(3, "Felt a pop");
-      if (flag(c, "swollenJoint")) s.add(2, "Swelling");
-      if (flag(c, "locking")) s.add(1.5, "Gives way");
+      if (c.q.onset === "injury") s.add(1.5, "Started with an injury");
+      if (flag(c, "pop") && !tagged(k, ["pop"])) s.add(3, "Felt a pop");
+      if (flag(c, "swollenJoint") && !tagged(k, ["effusion"])) s.add(2, "Swelling");
+      if (flag(c, "locking") && !tagged(k, ["instability"])) s.add(1.5, "Gives way");
       return s;
     },
   },
   {
     id: "mcl",
-    name: "MCL (inner knee ligament) sprain",
-    area: "Inner knee",
-    about: "A blow to the outside of the knee or a twist stretches the ligament on the inner side, causing inner-knee pain and tenderness along the joint.",
+    name: "Knee ligament sprain (MCL / LCL)",
+    area: "Side of the knee",
+    about: "A twist, or a blow to the side of the knee, stretches one of the ligaments on its inner (MCL) or outer (LCL) side, causing pain and tenderness along that side of the joint.",
     selfCare: ["Rest, ice, compression; a hinged brace for bigger sprains", "Gentle bending and straightening as pain allows"],
     seeDoctor: "If you can't bear weight, it's very unstable, or not improving in 2–3 weeks.",
     urgency: "selfcare",
     score: (c) => {
       const s = new Score();
       const k = at(c, ["kneecap"]);
-      if (!k.length || c.q.onset !== "injury" || !med(k)) return s;
+      if (!k.length || c.q.onset !== "injury" || !(med(k) || lat(k))) return s;
       located(s, k, 2);
-      s.add(3, "Inner-knee pain after an injury");
+      s.add(3, med(k) ? "Inner-side knee pain after an injury" : "Outer-side knee pain after an injury");
+      if (tagged(c.f, ["twistKnee"])) s.add(1.5, "Hurts twisting on the leg");
+      if (!tagged(c.f, ["kneeLocked", "effusion"]) && !flag(c, "locking") && !flag(c, "swollenJoint")) s.add(1, "No locking or big swelling");
       return s;
     },
   },
@@ -2004,7 +2022,7 @@ const MORE: Condition[] = [
       const k = at(c, ["kneecap"]).filter((x) => x.below !== undefined);
       if (!k.length || !med(k)) return s;
       located(s, k, 2);
-      s.add(2, "Inner side of the knee");
+      s.add(2.5, "Inner side of the knee");
       if (low(k)) s.add(1.5, "Just below the joint");
       if (older(c)) s.add(1);
       if (c.q.onset === "injury") s.points -= 2;
@@ -2330,8 +2348,14 @@ export function triage(findings: Finding[], q: Intake): Triage {
   if (flag(c, "pop") && has(["achilles", "calf", "heel"])) raise("urgent", "A snap at the back of the ankle may be an Achilles rupture");
   if (flag(c, "fever") && flag(c, "breathing") && has(["chest", "upperBack", "midBack"]))
     raise("urgent", "Chest pain on breathing with fever may be a chest infection or pleurisy");
-  if (q.onset === "injury" && (flag(c, "pop") || flag(c, "swollenJoint") || flag(c, "locking")))
+  if (
+    q.onset === "injury" &&
+    (flag(c, "pop") || flag(c, "swollenJoint") || flag(c, "locking") ||
+      findings.some((f) => f.tags.some((t) => ["pop", "instability", "effusion", "kneeLocked"].includes(t))))
+  )
     raise("doctor", "A pop, swelling or giving way after an injury suggests a ligament or cartilage tear");
+  if (findings.some((f) => f.tags.includes("pop") || f.tags.includes("instability")))
+    raise("doctor", "A pop or the knee giving way suggests a ligament injury — get it assessed");
   if (flag(c, "urine")) raise("doctor", "Urinary symptoms may need a urine test and antibiotics");
   if (flag(c, "morningStiff")) raise("doctor", "Prolonged morning stiffness can mean an inflammatory condition");
   if (flag(c, "walking")) raise("doctor", "Leg pain on walking should be checked (circulation or spinal narrowing)");
@@ -2358,7 +2382,10 @@ export function triage(findings: Finding[], q: Intake): Triage {
 
 export type Result = { condition: Condition; score: number; pct: number; why: string[]; muscles: string[] };
 
-export function assess(markers: PainMarker[], movements: Movement[], q: Intake) {
+export function assess(markers: PainMarker[], movements: Movement[], intake: Intake) {
+  // How it started can come from the movement check if not answered separately.
+  const checkOnset = [...movements].reverse().find((m) => m.check?.onset)?.check?.onset ?? null;
+  const q: Intake = { ...intake, onset: intake.onset ?? checkOnset };
   const findings = buildFindings(markers, movements);
   const c: Ctx = { f: findings, q };
   const allTags = new Set(findings.flatMap((f) => f.tags));

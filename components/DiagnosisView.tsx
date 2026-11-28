@@ -15,7 +15,7 @@ import { EMPTY_INTAKE } from "@/lib/diagnose";
 import type { Movement, PainMarker } from "@/lib/types";
 import { MUSCLE_BY_ID } from "@/lib/muscles";
 import { exercisesFor } from "@/lib/exercises";
-import { ANSWERS, AREA_BY_ID } from "@/lib/movementCheck";
+import { ANSWERS, AREA_BY_ID, ONSETS } from "@/lib/movementCheck";
 import type { ExercisePlan } from "./ExercisePlayer";
 
 type Props = {
@@ -101,6 +101,7 @@ export default function DiagnosisView({ checks, poses, onStart, onExercises }: P
       const c = selected.check;
       const area = AREA_BY_ID[c.area];
       lines.push(`${cap(short(selected))} (${day(selected.createdAt)}) — ${(area.spots.find((x) => x.id === c.spot)?.label ?? "").toLowerCase()}`);
+      if (c.onset) lines.push(`• Started: ${ONSETS.find((o) => o.id === c.onset)?.label.split(" — ")[0]}`);
       for (const t of area.tests) {
         const ans = c.answers[t.id];
         if (!ans) continue;
